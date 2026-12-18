@@ -1,0 +1,46 @@
+# Dependencies
+node_modules/
+
+# Expo generated files
+.expo/
+.expo-shared/
+expo-env.d.ts
+web-build/
+dist/
+
+# Native build folders (managed workflow)
+/android/
+/ios/
+
+# Environment files (keep the template)
+.env
+.env.*
+!.env.example
+
+# Signing and secrets
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.orig.png
+
+# Build and test output
+*.tsbuildinfo
+coverage/
+*.hprof
+
+# Logs
+*.log
+npm-debug.*
+yarn-debug.*
+yarn-error.*
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
