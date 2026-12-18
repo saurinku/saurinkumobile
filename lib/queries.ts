@@ -476,6 +476,27 @@ export async function requeryFundingPayment(
   return { ...res.data, message: res.message ?? res.data?.message ?? '' };
 }
 
+export interface FundingAccountRequerySummary {
+  accountsChecked: number;
+  transactionsSeen: number;
+  credited: number;
+  alreadyCredited: number;
+  pendingChecked: number;
+  stillPending: number;
+  held: number;
+  errors: string[];
+}
+
+export async function requeryFundingAccount(): Promise<{
+  message: string;
+  summary: FundingAccountRequerySummary;
+}> {
+  const res = await api.post<{ message?: string; data: FundingAccountRequerySummary }>(
+    '/wallet/funding/account/requery',
+  );
+  return { message: res.message ?? '', summary: res.data };
+}
+
 export async function redeemCoupon(code: string): Promise<{ message: string; amountKobo?: number }> {
   const res = await api.post<{ message?: string; data?: { amountKobo?: number } }>(
     '/wallet/funding/coupon/redeem',

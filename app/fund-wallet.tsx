@@ -23,6 +23,7 @@ import {
   useFundingAccount,
   createDynamicAccount,
   requeryFundingPayment,
+  requeryFundingAccount,
   redeemCoupon,
   type FundingInitResult,
   type DynamicAccountResult,
@@ -47,6 +48,7 @@ export default function FundWalletScreen() {
   const [amountNaira, setAmountNaira] = useState("");
   const [dynamicAmount, setDynamicAmount] = useState("");
   const [dynamicResult, setDynamicResult] = useState<DynamicAccountResult | null>(null);
+  const [bankCheckMessage, setBankCheckMessage] = useState<string | null>(null);
   const [dynamicCheck, setDynamicCheck] = useState<FundingRequeryResult | null>(null);
   const [autoChecking, setAutoChecking] = useState(false);
   const [autoCheckStartedAt, setAutoCheckStartedAt] = useState<number | null>(null);
@@ -193,6 +195,21 @@ export default function FundWalletScreen() {
     }, Math.min(AUTO_CHECK_INTERVAL_MS, remaining));
     return () => clearTimeout(timer);
   }, [autoChecking, dynamicResult, dynamicCheck, autoCheckStartedAt, checkDynamic]);
+
+  const checkBankMutation = useMutation({
+    mutationFn: () => requeryFundingAccount(),
+    onSuccess: (res) => {
+      setBankCheckMessage(res.message || "Check complete.");
+      invalidateWallet();
+      if (res.summary?.credited > 0) {
+        Alert.alert("Wallet funded", res.message || "Your wallet has been credited.");
+      }
+    },
+    onError: (err) => {
+      setBankCheckMessage(getMessage(err));
+      Alert.alert("Could not check payment", getMessage(err));
+    },
+  });
 
   const couponMutation = useMutation({
     mutationFn: () => redeemCoupon(couponCode.trim().toUpperCase()),
@@ -400,9 +417,22 @@ export default function FundWalletScreen() {
                           ))}
                         </View>
                         <Text style={styles.hint}>{funding.feeNote}</Text>
+                        {bankCheckMessage ? (
+                          <Text style={styles.hint}>{bankCheckMessage}</Text>
+                        ) : null}
                         <Button
-                          title="I have sent the money"
-                          onPress={() => invalidateWallet()}
+                          title={
+                            checkBankMutation.isPending
+                              ? "Checking payment..."
+                              : "I have sent the money"
+                          }
+                          onPress={() => {
+                            setBankCheckMessage(null);
+                            checkBankMutation.mutate();
+                            invalidateWallet();
+                          }}
+                          disabled={checkBankMutation.isPending}
+                          loading={checkBankMutation.isPending}
                           variant="outline"
                         />
                       </>
