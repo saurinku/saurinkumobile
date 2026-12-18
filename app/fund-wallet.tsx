@@ -32,6 +32,8 @@ import { formatNaira } from "@/lib/utils";
 import { theme } from "@/constants/theme";
 
 const QUICK_AMOUNTS = [500_00, 1000_00, 2000_00, 5000_00]; // kobo
+const AUTO_CHECK_INTERVAL_MS = 15_000;
+const AUTO_CHECK_MAX_MS = 5 * 60 * 1000;
 
 type MethodId = "bank" | "dynamic" | "coupon" | "online";
 
@@ -47,6 +49,7 @@ export default function FundWalletScreen() {
   const [dynamicResult, setDynamicResult] = useState<DynamicAccountResult | null>(null);
   const [dynamicCheck, setDynamicCheck] = useState<FundingRequeryResult | null>(null);
   const [autoChecking, setAutoChecking] = useState(false);
+  const [autoCheckStartedAt, setAutoCheckStartedAt] = useState<number | null>(null);
   const [couponCode, setCouponCode] = useState("");
   const [methodOpen, setMethodOpen] = useState(true);
   const [selectedMethod, setSelectedMethod] = useState<MethodId | null>(null);
@@ -142,6 +145,7 @@ export default function FundWalletScreen() {
       setDynamicResult(res);
       setDynamicCheck(null);
       setAutoChecking(false);
+      setAutoCheckStartedAt(null);
       invalidateWallet();
     },
     onError: (err) => setError(getMessage(err)),
@@ -171,9 +175,24 @@ export default function FundWalletScreen() {
     if (!autoChecking || !dynamicResult) return;
     const status = dynamicCheck?.status;
     if (status === "credited" || status === "already-completed" || status === "failed") return;
-    const timer = setTimeout(() => checkDynamic(dynamicResult.reference), 15000);
+    const startedAt = autoCheckStartedAt ?? Date.now();
+    let deadline = startedAt + AUTO_CHECK_MAX_MS;
+    const expiresAt = dynamicResult.expiresOn ? new Date(dynamicResult.expiresOn).getTime() : NaN;
+    if (Number.isFinite(expiresAt) && expiresAt < deadline) deadline = expiresAt;
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      setAutoChecking(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      if (Date.now() >= deadline) {
+        setAutoChecking(false);
+        return;
+      }
+      checkDynamic(dynamicResult.reference);
+    }, Math.min(AUTO_CHECK_INTERVAL_MS, remaining));
     return () => clearTimeout(timer);
-  }, [autoChecking, dynamicResult, dynamicCheck, checkDynamic]);
+  }, [autoChecking, dynamicResult, dynamicCheck, autoCheckStartedAt, checkDynamic]);
 
   const couponMutation = useMutation({
     mutationFn: () => redeemCoupon(couponCode.trim().toUpperCase()),
@@ -480,6 +499,7 @@ export default function FundWalletScreen() {
                           onPress={() => {
                             if (!dynamicResult) return;
                             setAutoChecking(true);
+                            setAutoCheckStartedAt(Date.now());
                             checkDynamic(dynamicResult.reference);
                             invalidateWallet();
                           }}
@@ -493,6 +513,7 @@ export default function FundWalletScreen() {
                             setDynamicResult(null);
                             setDynamicCheck(null);
                             setAutoChecking(false);
+                            setAutoCheckStartedAt(null);
                             setDynamicAmount("");
                           }}
                           variant="outline"
