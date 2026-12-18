@@ -22,9 +22,11 @@ import {
   fetchMyPayments,
   useFundingAccount,
   createDynamicAccount,
+  requeryFundingPayment,
   redeemCoupon,
   type FundingInitResult,
   type DynamicAccountResult,
+  type FundingRequeryResult,
 } from "@/lib/queries";
 import { formatNaira } from "@/lib/utils";
 import { theme } from "@/constants/theme";
@@ -43,6 +45,8 @@ export default function FundWalletScreen() {
   const [amountNaira, setAmountNaira] = useState("");
   const [dynamicAmount, setDynamicAmount] = useState("");
   const [dynamicResult, setDynamicResult] = useState<DynamicAccountResult | null>(null);
+  const [dynamicCheck, setDynamicCheck] = useState<FundingRequeryResult | null>(null);
+  const [autoChecking, setAutoChecking] = useState(false);
   const [couponCode, setCouponCode] = useState("");
   const [methodOpen, setMethodOpen] = useState(true);
   const [selectedMethod, setSelectedMethod] = useState<MethodId | null>(null);
@@ -136,10 +140,40 @@ export default function FundWalletScreen() {
     onSuccess: (res) => {
       setError(null);
       setDynamicResult(res);
+      setDynamicCheck(null);
+      setAutoChecking(false);
       invalidateWallet();
     },
     onError: (err) => setError(getMessage(err)),
   });
+
+  const checkDynamicMutation = useMutation({
+    mutationFn: (reference: string) => requeryFundingPayment(reference),
+    onSuccess: (result) => {
+      setDynamicCheck(result);
+      invalidateWallet();
+      if (result.status === "credited" || result.status === "already-completed") {
+        setAutoChecking(false);
+        Alert.alert("Wallet funded", result.message || "Your wallet has been credited.");
+      } else if (result.status === "failed") {
+        setAutoChecking(false);
+        Alert.alert("Payment not credited", result.message);
+      }
+    },
+    onError: (err) => {
+      setAutoChecking(false);
+      Alert.alert("Could not check payment", getMessage(err));
+    },
+  });
+  const { mutate: checkDynamic } = checkDynamicMutation;
+
+  useEffect(() => {
+    if (!autoChecking || !dynamicResult) return;
+    const status = dynamicCheck?.status;
+    if (status === "credited" || status === "already-completed" || status === "failed") return;
+    const timer = setTimeout(() => checkDynamic(dynamicResult.reference), 15000);
+    return () => clearTimeout(timer);
+  }, [autoChecking, dynamicResult, dynamicCheck, checkDynamic]);
 
   const couponMutation = useMutation({
     mutationFn: () => redeemCoupon(couponCode.trim().toUpperCase()),
@@ -422,15 +456,43 @@ export default function FundWalletScreen() {
                             </Text>
                           ) : null}
                         </View>
+                        {dynamicCheck ? (
+                          <Text
+                            style={{
+                              fontSize: 13,
+                              color:
+                                dynamicCheck.status === "credited"
+                                  ? theme.colors.success
+                                  : dynamicCheck.status === "failed"
+                                    ? theme.colors.danger
+                                    : theme.colors.textMuted,
+                            }}
+                          >
+                            {dynamicCheck.message}
+                          </Text>
+                        ) : null}
                         <Button
-                          title="I have sent the money"
-                          onPress={() => invalidateWallet()}
+                          title={
+                            checkDynamicMutation.isPending
+                              ? "Checking payment..."
+                              : "I have sent the money"
+                          }
+                          onPress={() => {
+                            if (!dynamicResult) return;
+                            setAutoChecking(true);
+                            checkDynamic(dynamicResult.reference);
+                            invalidateWallet();
+                          }}
+                          disabled={checkDynamicMutation.isPending}
+                          loading={checkDynamicMutation.isPending}
                           variant="outline"
                         />
                         <Button
                           title="Generate another"
                           onPress={() => {
                             setDynamicResult(null);
+                            setDynamicCheck(null);
+                            setAutoChecking(false);
                             setDynamicAmount("");
                           }}
                           variant="outline"

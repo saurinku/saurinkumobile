@@ -458,6 +458,24 @@ export async function createDynamicAccount(amountKobo: number): Promise<DynamicA
   return data.data;
 }
 
+export interface FundingRequeryResult {
+  status: 'credited' | 'already-completed' | 'still-pending' | 'failed' | 'no-transaction' | 'not-monnify';
+  reference: string;
+  providerStatus: string | null;
+  amountPaidKobo?: number;
+  message: string;
+  at: string;
+}
+
+export async function requeryFundingPayment(
+  reference: string,
+): Promise<FundingRequeryResult> {
+  const res = await api.post<{ message?: string; data: FundingRequeryResult }>(
+    `/wallet/funding/payments/${encodeURIComponent(reference)}/requery`,
+  );
+  return { ...res.data, message: res.message ?? res.data?.message ?? '' };
+}
+
 export async function redeemCoupon(code: string): Promise<{ message: string; amountKobo?: number }> {
   const res = await api.post<{ message?: string; data?: { amountKobo?: number } }>(
     '/wallet/funding/coupon/redeem',
