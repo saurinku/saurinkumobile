@@ -67,7 +67,10 @@ async function refreshAccessToken(): Promise<RefreshResult> {
         try {
           res = await fetch(`${API_BASE_URL}/auth/refresh`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              "x-client-device": getDeviceLabel(),
+            },
             body: JSON.stringify({ refreshToken }),
           });
         } catch {
