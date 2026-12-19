@@ -61,8 +61,11 @@ export const tokenStorage = {
     safeSet(REFRESH_TOKEN_KEY, refreshToken);
   },
   clear: () => {
-    safeDelete(ACCESS_TOKEN_KEY);
-    safeDelete(REFRESH_TOKEN_KEY);
-    safeDelete(USER_KEY);
+    // Synchronous overwrite avoids a race where async deletes fired by an
+    // earlier clear() land after setSession() and wipe the new tokens (seen on
+    // iOS). Empty strings are treated as "no value" by the getters below.
+    safeSet(ACCESS_TOKEN_KEY, "");
+    safeSet(REFRESH_TOKEN_KEY, "");
+    safeSet(USER_KEY, "");
   },
 };
