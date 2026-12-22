@@ -24,6 +24,7 @@ import {
   type Beneficiary,
 } from "@/lib/queries";
 import { theme } from "@/constants/theme";
+import { normalizePhoneNumber } from "@/lib/utils";
 
 const TYPES = ["AIRTIME", "DATA", "CABLE", "ELECTRICITY"] as const;
 type BeneficiaryType = (typeof TYPES)[number];
@@ -64,6 +65,11 @@ export default function BeneficiariesScreen() {
       if (!identifier.trim()) throw new Error("Enter a phone number, smartcard or meter number");
       if ((formType === "AIRTIME" || formType === "DATA") && !networkCode)
         throw new Error("Select a network");
+      if (
+        (formType === "AIRTIME" || formType === "DATA") &&
+        !/^\+234\d{10}$/.test(normalizePhoneNumber(identifier))
+      )
+        throw new Error("Enter a valid Nigerian phone number");
       if (formType === "CABLE" && !providerCode) throw new Error("Select a provider");
       if (formType === "ELECTRICITY" && !providerCode) throw new Error("Select a disco");
 
