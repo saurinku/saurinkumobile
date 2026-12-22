@@ -33,7 +33,7 @@ export default function VerifyScreen() {
   const insets = useSafeAreaInsets();
   const [email, setEmail] = useState(typeof params.email === "string" ? params.email : "");
   const [state, setState] = useState<VerificationState | null>(null);
-  const [dispatch, setDispatch] = useState<VerificationDispatch | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [checkingLink, setCheckingLink] = useState(false);
   const [resending, setResending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -65,12 +65,15 @@ export default function VerifyScreen() {
     }
     setResending(true);
     setError(null);
+    setNotice(null);
     try {
-      const res = await api.post<{ data: { verification: VerificationDispatch } }>(
-        "/auth/verification/resend",
-        { email: email.trim() },
+      const res = await api.post<{
+        message?: string;
+        data?: { verification?: VerificationDispatch };
+      }>("/auth/verification/resend", { email: email.trim() });
+      setNotice(
+        res.message || "If the account needs verification, a new link is on its way.",
       );
-      setDispatch(res.data.verification);
     } catch (err) {
       setError(getApiError(err));
     } finally {
@@ -124,6 +127,7 @@ export default function VerifyScreen() {
                   <Text style={styles.errorText}>{error}</Text>
                 </View>
               ) : null}
+              {notice ? <Text style={styles.noticeText}>{notice}</Text> : null}
 
               <View style={styles.card}>
                 <View style={styles.cardRow}>
@@ -152,7 +156,11 @@ export default function VerifyScreen() {
                   autoComplete="email"
                   keyboardType="email-address"
                   value={email}
-                  editable={false}
+                  editable={!checkingLink}
+                  onChangeText={(value) => {
+                    setEmail(value);
+                    setNotice(null);
+                  }}
                 />
 
                 <Pressable
@@ -233,6 +241,11 @@ const styles = StyleSheet.create({
     borderRadius: theme.radius.lg,
     paddingHorizontal: 14,
     paddingVertical: 12,
+    marginBottom: 16,
+  },
+  noticeText: {
+    color: theme.colors.primary,
+    fontSize: 14,
     marginBottom: 16,
   },
   errorText: {
