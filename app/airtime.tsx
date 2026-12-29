@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -12,18 +12,19 @@ import {
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRouter } from "expo-router";
-import { Smartphone, ChevronLeft, Check } from "lucide-react-native";
+import { Smartphone, ChevronLeft } from "lucide-react-native";
 
 import { Screen, Button, Card } from "@/components/ui";
 import { PinModal } from "@/components/pin-modal";
 import { PinRequiredNotice } from "@/components/pin-required-notice";
 import { PurchaseSuccess } from "@/components/purchase-success";
+import { NetworkCards } from "@/components/network-cards";
 import { BeneficiaryPicker } from "@/components/beneficiary-picker";
 import { api, getApiError } from "@/lib/api";
 import { useServiceVisible, useWallet } from "@/lib/queries";
 import { ServiceUnavailable } from "@/components/service-unavailable";
 import { isSessionActive } from "@/lib/session-event";
-import { generateIdempotencyKey, formatNaira, normalizePhoneNumber } from "@/lib/utils";
+import { detectNigerianNetwork, generateIdempotencyKey, formatNaira, normalizePhoneNumber } from "@/lib/utils";
 import { theme } from "@/constants/theme";
 
 interface Network {
@@ -61,6 +62,15 @@ function AirtimeScreenInner() {
     },
     enabled: isSessionActive(),
   });
+
+  // Auto-select the network from the phone prefix, like the web page.
+  useEffect(() => {
+    const detected = detectNigerianNetwork(phoneNumber);
+    if (!detected) return;
+    if (!networks.data?.some((n) => n.code === detected)) return;
+    if (networkCode === detected) return;
+    setNetworkCode(detected);
+  }, [phoneNumber, networks.data, networkCode]);
 
   const purchase = useMutation({
     mutationFn: async (pin: string) => {
@@ -164,28 +174,11 @@ function AirtimeScreenInner() {
         {networks.isLoading ? (
           <ActivityIndicator color={theme.colors.primary} />
         ) : (
-          <View style={styles.networkRow}>
-            {networks.data?.map((n) => (
-              <Pressable
-                key={n.code}
-                onPress={() => setNetworkCode(n.code)}
-                style={[
-                  styles.networkChip,
-                  networkCode === n.code && styles.networkChipActive,
-                ]}
-              >
-                {networkCode === n.code && <Check size={14} color="#05080d" />}
-                <Text
-                  style={[
-                    styles.networkText,
-                    networkCode === n.code && styles.networkTextActive,
-                  ]}
-                >
-                  {n.name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
+          <NetworkCards
+            networks={networks.data ?? []}
+            selected={networkCode}
+            onSelect={setNetworkCode}
+          />
         )}
 
         <Text style={styles.label}>Phone number</Text>
