@@ -228,11 +228,6 @@ function AirtimeScreenInner() {
               <Text style={styles.summaryLabel}>Amount to pay</Text>
               <Text style={styles.summaryTotal}>{formatNaira(payableKobo)}</Text>
             </View>
-            {payableKobo < amountKobo && (
-              <Text style={styles.summaryLabel}>
-                You pay {formatNaira(amountKobo - payableKobo)} less than the airtime value.
-              </Text>
-            )}
           </View>
         )}
 
