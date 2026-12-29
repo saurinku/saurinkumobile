@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Screen, Card } from "@/components/ui";
 import { api, getApiError } from "@/lib/api";
-import { useServiceVisible } from "@/lib/queries";
+import { useServiceVisible, useWallet } from "@/lib/queries";
 import { ServiceUnavailable } from "@/components/service-unavailable";
 import { generateIdempotencyKey } from "@/lib/utils";
 import { formatNaira } from "@/lib/utils";
@@ -53,6 +53,7 @@ export default function EducationScreen() {
 function EducationScreenInner() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const wallet = useWallet();
 
   const [products, setProducts] = useState<EducationProduct[] | null>(null);
   const [productsError, setProductsError] = useState<string | null>(null);
@@ -83,6 +84,12 @@ function EducationScreenInner() {
     () => (selected ? selected.sellingPrice * Math.max(1, parseInt(quantity || "1", 10)) : 0),
     [selected, quantity]
   );
+  const availableKobo = wallet.data !== undefined ? Number(wallet.data.available ?? 0) : null;
+  const insufficientBalance =
+    Number.isFinite(total) &&
+    total > 0 &&
+    availableKobo !== null &&
+    availableKobo < total;
 
   async function submit() {
     if (!selected) return;
@@ -244,12 +251,21 @@ function EducationScreenInner() {
           maxLength={4}
         />
 
+        {insufficientBalance && (
+          <Text style={styles.lowBalance}>
+            Low balance ({formatNaira(availableKobo ?? 0)}).{" "}
+            <Text style={styles.addMoney} onPress={() => router.push("/fund-wallet")}>
+              Add money
+            </Text>
+          </Text>
+        )}
+
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
         <Pressable
-          style={[styles.primaryButton, (!selected || submitting) && styles.primaryButtonDisabled]}
+          style={[styles.primaryButton, (!selected || submitting || insufficientBalance) && styles.primaryButtonDisabled]}
           onPress={submit}
-          disabled={!selected || submitting}
+          disabled={!selected || submitting || insufficientBalance}
         >
           {submitting ? (
             <ActivityIndicator color="#04140f" />
@@ -321,4 +337,12 @@ const styles = StyleSheet.create({
   pinLabel: { color: theme.colors.textFaint, fontSize: 11, fontWeight: "700", letterSpacing: 1, marginTop: 4 },
   pinValue: { color: theme.colors.text, fontSize: 18, fontWeight: "800", fontFamily: "monospace" },
   refText: { color: theme.colors.textMuted, fontSize: 12 },
+  lowBalance: {
+    color: theme.colors.danger,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  addMoney: {
+    textDecorationLine: "underline",
+  },
 });

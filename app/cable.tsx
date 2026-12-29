@@ -19,7 +19,7 @@ import { PinRequiredNotice } from "@/components/pin-required-notice";
 import { PurchaseSuccess } from "@/components/purchase-success";
 import { BeneficiaryPicker } from "@/components/beneficiary-picker";
 import { api, getApiError } from "@/lib/api";
-import { useCableProviders, useCablePlans, useServiceVisible } from "@/lib/queries";
+import { useCableProviders, useCablePlans, useServiceVisible, useWallet } from "@/lib/queries";
 import { ServiceUnavailable } from "@/components/service-unavailable";
 import { generateIdempotencyKey, formatNaira } from "@/lib/utils";
 import { theme } from "@/constants/theme";
@@ -52,6 +52,7 @@ function CableScreenInner() {
   const [pinError, setPinError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
+  const wallet = useWallet();
   const providers = useCableProviders();
   const plans = useCablePlans(providerCode);
   const selectedPlan = plans.data?.find((p) => p.id === planId);
@@ -125,7 +126,15 @@ function CableScreenInner() {
     );
   }
 
-  const canSubmit = !!providerCode && !!planId && smartcard.trim().length > 0;
+  const planPriceKobo = Number(selectedPlan?.sellingPrice ?? 0);
+  const availableKobo = wallet.data !== undefined ? Number(wallet.data.available ?? 0) : null;
+  const insufficientBalance =
+    Number.isFinite(planPriceKobo) &&
+    planPriceKobo > 0 &&
+    availableKobo !== null &&
+    availableKobo < planPriceKobo;
+
+  const canSubmit = !!providerCode && !!planId && smartcard.trim().length > 0 && !insufficientBalance;
 
   return (
     <Screen style={styles.screen}>
@@ -255,6 +264,15 @@ function CableScreenInner() {
               </Pressable>
             ))}
           </View>
+        )}
+
+        {insufficientBalance && (
+          <Text style={styles.lowBalance}>
+            Low balance ({formatNaira(availableKobo ?? 0)}).{" "}
+            <Text style={styles.addMoney} onPress={() => router.push("/fund-wallet")}>
+              Add money
+            </Text>
+          </Text>
         )}
 
         <Button
@@ -448,5 +466,13 @@ const styles = StyleSheet.create({
     color: theme.colors.primary,
     fontSize: 14,
     fontWeight: "700",
+  },
+  lowBalance: {
+    color: theme.colors.danger,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  addMoney: {
+    textDecorationLine: "underline",
   },
 });

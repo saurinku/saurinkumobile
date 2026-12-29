@@ -18,7 +18,7 @@ import { PinModal } from "@/components/pin-modal";
 import { PinRequiredNotice } from "@/components/pin-required-notice";
 import { BeneficiaryPicker } from "@/components/beneficiary-picker";
 import { api, getApiError } from "@/lib/api";
-import { useServiceVisible } from "@/lib/queries";
+import { useServiceVisible, useWallet } from "@/lib/queries";
 import { ServiceUnavailable } from "@/components/service-unavailable";
 import { useDiscos } from "@/lib/queries";
 import { generateIdempotencyKey, formatNaira } from "@/lib/utils";
@@ -74,6 +74,7 @@ function ElectricityScreenInner() {
   const [success, setSuccess] = useState(false);
   const [successInfo, setSuccessInfo] = useState<SuccessInfo | null>(null);
 
+  const wallet = useWallet();
   const discos = useDiscos();
 
   const pay = useMutation({
@@ -181,11 +182,18 @@ function ElectricityScreenInner() {
   }
 
   const amountKobo = Math.round(parseFloat(amountNaira || "0") * 100);
+  const availableKobo = wallet.data !== undefined ? Number(wallet.data.available ?? 0) : null;
+  const insufficientBalance =
+    Number.isFinite(amountKobo) &&
+    amountKobo > 0 &&
+    availableKobo !== null &&
+    availableKobo < amountKobo;
   const canSubmit =
     !!discoCode &&
     !!meterType &&
     meterNumber.trim().length > 0 &&
-    amountKobo >= 1000_00;
+    amountKobo >= 1000_00 &&
+    !insufficientBalance;
 
   return (
     <Screen style={styles.screen}>
@@ -333,6 +341,15 @@ function ElectricityScreenInner() {
           ))}
         </View>
         <Text style={styles.hint}>Minimum purchase is ₦1,000.</Text>
+
+        {insufficientBalance && (
+          <Text style={styles.lowBalance}>
+            Low balance ({formatNaira(availableKobo ?? 0)}).{" "}
+            <Text style={styles.addMoney} onPress={() => router.push("/fund-wallet")}>
+              Add money
+            </Text>
+          </Text>
+        )}
 
         <Button
           title="Pay Bill"
@@ -577,5 +594,13 @@ const styles = StyleSheet.create({
   hint: {
     color: theme.colors.textFaint,
     fontSize: 12,
+  },
+  lowBalance: {
+    color: theme.colors.danger,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  addMoney: {
+    textDecorationLine: "underline",
   },
 });

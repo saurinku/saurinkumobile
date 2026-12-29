@@ -14,7 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Screen, Card } from "@/components/ui";
 import { api, getApiError } from "@/lib/api";
-import { useServiceVisible } from "@/lib/queries";
+import { useServiceVisible, useWallet } from "@/lib/queries";
 import { ServiceUnavailable } from "@/components/service-unavailable";
 import { generateIdempotencyKey, formatNaira } from "@/lib/utils";
 import { theme } from "@/constants/theme";
@@ -52,6 +52,7 @@ export default function InsuranceScreen() {
 function InsuranceScreenInner() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const wallet = useWallet();
 
   const [options, setOptions] = useState<InsuranceOption[] | null>(null);
   const [optionsError, setOptionsError] = useState<string | null>(null);
@@ -118,6 +119,12 @@ function InsuranceScreenInner() {
   }, [stateCode]);
 
   const total = selected?.sellingPrice ?? 0;
+  const availableKobo = wallet.data !== undefined ? Number(wallet.data.available ?? 0) : null;
+  const insufficientBalance =
+    Number.isFinite(total) &&
+    total > 0 &&
+    availableKobo !== null &&
+    availableKobo < total;
   const canSubmit = useMemo(
     () =>
       !!selected &&
@@ -132,8 +139,9 @@ function InsuranceScreenInner() {
       !!stateCode &&
       !!form.lgaCode &&
       form.phoneNumber.trim().length >= 10 &&
-      form.pin.length === 4,
-    [selected, form, stateCode]
+      form.pin.length === 4 &&
+      !insufficientBalance,
+    [selected, form, stateCode, insufficientBalance]
   );
 
   async function submit() {
@@ -400,6 +408,15 @@ function InsuranceScreenInner() {
           onChangeText={(t) => set("pin")(t.replace(/[^0-9]/g, ""))}
         />
 
+        {insufficientBalance && (
+          <Text style={styles.lowBalance}>
+            Low balance ({formatNaira(availableKobo ?? 0)}).{" "}
+            <Text style={styles.addMoney} onPress={() => router.push("/fund-wallet")}>
+              Add money
+            </Text>
+          </Text>
+        )}
+
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
         <Pressable
@@ -478,4 +495,12 @@ const styles = StyleSheet.create({
   },
   certButtonText: { color: theme.colors.text, fontSize: 13, flex: 1 },
   refText: { color: theme.colors.textMuted, fontSize: 12 },
+  lowBalance: {
+    color: theme.colors.danger,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  addMoney: {
+    textDecorationLine: "underline",
+  },
 });
