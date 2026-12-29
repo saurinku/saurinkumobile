@@ -170,11 +170,9 @@ export interface ServicePricingRule {
 
 interface ServicePricingData {
   rules?: Record<string, ServicePricingRule>;
-  /** Per-network airtime provider discount in percent. */
-  airtimeDiscounts?: Record<string, number>;
 }
 
-/** Effective pricing rules and airtime provider discounts. */
+/** Effective pricing rules per service. */
 export function useServicePricing() {
   return useQuery({
     queryKey: ["pricing", "rules"],

@@ -131,14 +131,11 @@ function AirtimeScreenInner() {
     );
   }
 
-  // Typed amount is the airtime face value. The provider discount gives the
-  // provider cost; the markup rule is applied on that cost to get the charge.
+  // Typed amount is the airtime face value. The pricing rule (for example -2
+  // for a 2% discount) gives what the wallet is charged.
   const amountKobo = Math.round(parseFloat(amountNaira || "0") * 100);
   const pricingRule = pricing.data?.rules?.AIRTIME;
-  const providerDiscount = pricing.data?.airtimeDiscounts?.[networkCode ?? ""] ?? 0;
-  const providerCostKobo = airtimeProviderCost(amountKobo, providerDiscount);
-  const payableKobo = pricedTotal(providerCostKobo, pricingRule);
-  const marginKobo = payableKobo - providerCostKobo;
+  const payableKobo = pricedTotal(amountKobo, pricingRule);
   const availableKobo = wallet.data !== undefined ? Number(wallet.data.available ?? 0) : null;
   const insufficientBalance =
     Number.isFinite(amountKobo) &&
@@ -227,23 +224,15 @@ function AirtimeScreenInner() {
 
         {amountKobo > 0 && (
           <View style={styles.summary}>
-            <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>Provider cost</Text>
-              <Text style={styles.summaryValue}>{formatNaira(providerCostKobo)}</Text>
-            </View>
-            {marginKobo !== 0 && (
-              <View style={styles.summaryRow}>
-                <Text style={styles.summaryLabel}>{marginKobo > 0 ? "Margin" : "Discount"}</Text>
-                <Text style={styles.summaryValue}>
-                  {marginKobo > 0 ? "+" : "−"}
-                  {formatNaira(Math.abs(marginKobo))}
-                </Text>
-              </View>
-            )}
             <View style={[styles.summaryRow, styles.summaryTotalRow]}>
               <Text style={styles.summaryLabel}>Amount to pay</Text>
               <Text style={styles.summaryTotal}>{formatNaira(payableKobo)}</Text>
             </View>
+            {payableKobo < amountKobo && (
+              <Text style={styles.summaryLabel}>
+                You pay {formatNaira(amountKobo - payableKobo)} less than the airtime value.
+              </Text>
+            )}
           </View>
         )}
 
@@ -283,13 +272,6 @@ function AirtimeScreenInner() {
       />
     </Screen>
   );
-}
-
-/** Provider cost of a face-value airtime amount after the provider discount. */
-function airtimeProviderCost(faceValueKobo: number, discountPercent: number): number {
-  if (!Number.isFinite(faceValueKobo) || faceValueKobo <= 0) return 0;
-  if (!Number.isFinite(discountPercent) || discountPercent <= 0) return faceValueKobo;
-  return Math.max(1, Math.round(faceValueKobo * (1 - discountPercent / 100)));
 }
 
 /** Customer price on a cost amount, matching the API pricing rule. */
