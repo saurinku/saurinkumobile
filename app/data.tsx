@@ -39,16 +39,22 @@ interface Plan {
   planType?: string;
 }
 
-type ValidityFilter = '' | '1 day' | '7 days' | '30 days';
-
-/** Normalise a plan's validity text ("30 days", "1 Month", "2 weeks") to days. */
+/** Normalise a plan's validity text ("30 days", "1 Month", "2 weeks", "365 days") to days. */
 function validityInDays(validity?: string | null): number | null {
-  const match = String(validity ?? "").toLowerCase().match(/(\d+)\s*(day|days|week|weeks|month|months)/);
+  const match = String(validity ?? "")
+    .toLowerCase()
+    .match(/(\d+)\s*(day|days|week|weeks|month|months|year|years)/);
   if (!match) return null;
   const value = Number(match[1]);
   if (match[2].startsWith("week")) return value * 7;
   if (match[2].startsWith("month")) return value * 30;
+  if (match[2].startsWith("year")) return value * 365;
   return value;
+}
+
+/** Human label for a validity day count. */
+function validityLabel(days: number): string {
+  return days === 1 ? "1 day" : `${days} days`;
 }
 
 export default function DataScreen() {
@@ -64,7 +70,7 @@ function DataScreenInner() {
 
   const [networkCode, setNetworkCode] = useState<string | null>(null);
   const [planId, setPlanId] = useState<string | null>(null);
-  const [validity, setValidity] = useState<ValidityFilter>('');
+  const [validity, setValidity] = useState<number | null>(null);
   const [planType, setPlanType] = useState<string>('');
   const [phoneNumber, setPhoneNumber] = useState("");
   const [pinModal, setPinModal] = useState(false);
@@ -95,11 +101,17 @@ function DataScreenInner() {
   const planTypes = Array.from(
     new Set(allPlans.map((p) => p.planType).filter((t): t is string => Boolean(t))),
   );
+  const validityOptions = Array.from(
+    new Set(
+      allPlans
+        .map((p) => validityInDays(p.validity))
+        .filter((days): days is number => days !== null && days > 0),
+    ),
+  ).sort((a, b) => a - b);
   const filteredPlans = allPlans.filter((p) => {
     if (planType && (p.planType ?? '') !== planType) return false;
-    if (!validity) return true;
-    const planDays = validityInDays(p.validity);
-    return planDays !== null && planDays === validityInDays(validity);
+    if (validity === null) return true;
+    return validityInDays(p.validity) === validity;
   });
 
   const selectedPlan = filteredPlans?.find((p) => p.id === planId) || plans.data?.find((p) => p.id === planId);
@@ -206,7 +218,7 @@ function DataScreenInner() {
                 onPress={() => {
                   setNetworkCode(n.code);
                   setPlanId(null);
-                  setValidity('');
+                  setValidity(null);
                   setPlanType('');
                 }}
                 style={[styles.networkChip, networkCode === n.code && styles.networkChipActive]}
@@ -284,22 +296,38 @@ function DataScreenInner() {
           </>
         )}
 
-        <Text style={styles.label}>Validity</Text>
-        <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-          {['', '1 day', '7 days', '30 days'].map((v) => (
-            <Pressable
-              key={v}
-              onPress={() => {
-                setValidity(v as ValidityFilter);
-                setPlanId(null);
-              }}
-              style={[styles.validityChip, validity === v && styles.validityChipActive]}
-            >
-              {validity === v && <Check size={12} color="#05080d" />}
-              <Text style={[styles.validityText, validity === v && styles.validityTextActive]}>{v}</Text>
-            </Pressable>
-          ))}
-        </View>
+        {networkCode && validityOptions.length > 0 && (
+          <>
+            <Text style={styles.label}>Validity</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
+              <Pressable
+                onPress={() => {
+                  setValidity(null);
+                  setPlanId(null);
+                }}
+                style={[styles.validityChip, validity === null && styles.validityChipActive]}
+              >
+                {validity === null && <Check size={12} color="#05080d" />}
+                <Text style={[styles.validityText, validity === null && styles.validityTextActive]}>All</Text>
+              </Pressable>
+              {validityOptions.map((days) => (
+                <Pressable
+                  key={days}
+                  onPress={() => {
+                    setValidity(days);
+                    setPlanId(null);
+                  }}
+                  style={[styles.validityChip, validity === days && styles.validityChipActive]}
+                >
+                  {validity === days && <Check size={12} color="#05080d" />}
+                  <Text style={[styles.validityText, validity === days && styles.validityTextActive]}>
+                    {validityLabel(days)}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </>
+        )}
 
         {insufficientBalance && (
           <Text style={styles.lowBalance}>
