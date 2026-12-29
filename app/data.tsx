@@ -36,6 +36,7 @@ interface Plan {
   name: string;
   price: number; // kobo
   validity: string;
+  planType?: string;
 }
 
 type ValidityFilter = '' | '1 day' | '7 days' | '30 days';
@@ -64,6 +65,7 @@ function DataScreenInner() {
   const [networkCode, setNetworkCode] = useState<string | null>(null);
   const [planId, setPlanId] = useState<string | null>(null);
   const [validity, setValidity] = useState<ValidityFilter>('');
+  const [planType, setPlanType] = useState<string>('');
   const [phoneNumber, setPhoneNumber] = useState("");
   const [pinModal, setPinModal] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
@@ -89,7 +91,12 @@ function DataScreenInner() {
     enabled: isSessionActive() && !!networkCode,
   });
 
-  const filteredPlans = plans.data?.filter((p) => {
+  const allPlans = plans.data ?? [];
+  const planTypes = Array.from(
+    new Set(allPlans.map((p) => p.planType).filter((t): t is string => Boolean(t))),
+  );
+  const filteredPlans = allPlans.filter((p) => {
+    if (planType && (p.planType ?? '') !== planType) return false;
     if (!validity) return true;
     const planDays = validityInDays(p.validity);
     return planDays !== null && planDays === validityInDays(validity);
@@ -199,6 +206,8 @@ function DataScreenInner() {
                 onPress={() => {
                   setNetworkCode(n.code);
                   setPlanId(null);
+                  setValidity('');
+                  setPlanType('');
                 }}
                 style={[styles.networkChip, networkCode === n.code && styles.networkChipActive]}
               >
@@ -232,24 +241,47 @@ function DataScreenInner() {
         ) : plans.isLoading ? (
           <ActivityIndicator color={theme.colors.primary} />
         ) : (
-          <View style={styles.planList}>
-            {filteredPlans?.map((plan) => (
-              <Pressable
-                key={plan.id}
-                onPress={() => setPlanId(plan.id)}
-                style={[styles.planCard, planId === plan.id && styles.planCardActive]}
-              >
-                <View style={styles.planInfo}>
-                  <Text style={styles.planName}>{plan.name}</Text>
-                  <Text style={styles.planValidity}>{plan.validity}</Text>
-                </View>
-                <Text style={styles.planPrice}>{formatNaira(plan.price ?? 0)}</Text>
-              </Pressable>
-            ))}
-            {filteredPlans?.length === 0 && (
-              <Text style={styles.hint}>No plans match the selected validity period</Text>
+          <>
+            {planTypes.length > 0 && (
+              <View style={styles.networkRow}>
+                {['', ...planTypes].map((type) => (
+                  <Pressable
+                    key={type || 'all'}
+                    onPress={() => {
+                      setPlanType(type);
+                      setPlanId(null);
+                    }}
+                    style={[styles.networkChip, planType === type && styles.networkChipActive]}
+                  >
+                    {planType === type && <Check size={14} color="#05080d" />}
+                    <Text style={[styles.networkText, planType === type && styles.networkTextActive]}>
+                      {type || 'All'}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
             )}
-          </View>
+            <View style={styles.planList}>
+              {filteredPlans.map((plan) => (
+                <Pressable
+                  key={plan.id}
+                  onPress={() => setPlanId(plan.id)}
+                  style={[styles.planCard, planId === plan.id && styles.planCardActive]}
+                >
+                  <View style={styles.planInfo}>
+                    <Text style={styles.planName}>{plan.name}</Text>
+                    <Text style={styles.planValidity}>
+                      {plan.validity && plan.validity.trim() !== '' ? `Validity: ${plan.validity}` : 'Validity not stated'}
+                    </Text>
+                  </View>
+                  <Text style={styles.planPrice}>{formatNaira(plan.price ?? 0)}</Text>
+                </Pressable>
+              ))}
+              {filteredPlans.length === 0 && (
+                <Text style={styles.hint}>No plans match these filters. Try All.</Text>
+              )}
+            </View>
+          </>
         )}
 
         <Text style={styles.label}>Validity</Text>
