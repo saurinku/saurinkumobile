@@ -21,7 +21,7 @@ import { PurchaseSuccess } from "@/components/purchase-success";
 import { NetworkCards } from "@/components/network-cards";
 import { BeneficiaryPicker } from "@/components/beneficiary-picker";
 import { api, getApiError } from "@/lib/api";
-import { useServiceVisible, useWallet } from "@/lib/queries";
+import { useServicePricing, useServiceVisible, useWallet, type ServicePricingRule } from "@/lib/queries";
 import { ServiceUnavailable } from "@/components/service-unavailable";
 import { isSessionActive } from "@/lib/session-event";
 import { detectNigerianNetwork, generateIdempotencyKey, formatNaira, normalizePhoneNumber } from "@/lib/utils";
@@ -53,6 +53,7 @@ function AirtimeScreenInner() {
   const [success, setSuccess] = useState(false);
 
   const wallet = useWallet();
+  const pricing = useServicePricing();
 
   const networks = useQuery({
     queryKey: ["airtime", "networks"],
@@ -130,13 +131,20 @@ function AirtimeScreenInner() {
     );
   }
 
+  // Typed amount is the airtime face value. The provider discount gives the
+  // provider cost; the markup rule is applied on that cost to get the charge.
   const amountKobo = Math.round(parseFloat(amountNaira || "0") * 100);
+  const pricingRule = pricing.data?.rules?.AIRTIME;
+  const providerDiscount = pricing.data?.airtimeDiscounts?.[networkCode ?? ""] ?? 0;
+  const providerCostKobo = airtimeProviderCost(amountKobo, providerDiscount);
+  const payableKobo = pricedTotal(providerCostKobo, pricingRule);
+  const marginKobo = payableKobo - providerCostKobo;
   const availableKobo = wallet.data !== undefined ? Number(wallet.data.available ?? 0) : null;
   const insufficientBalance =
     Number.isFinite(amountKobo) &&
     amountKobo > 0 &&
     availableKobo !== null &&
-    availableKobo < amountKobo;
+    availableKobo < payableKobo;
   const canSubmit =
     !!networkCode &&
     /^\+?[1-9]\d{6,14}$/.test(normalizePhoneNumber(phoneNumber)) &&
@@ -217,6 +225,28 @@ function AirtimeScreenInner() {
           ))}
         </View>
 
+        {amountKobo > 0 && (
+          <View style={styles.summary}>
+            <View style={styles.summaryRow}>
+              <Text style={styles.summaryLabel}>Provider cost</Text>
+              <Text style={styles.summaryValue}>{formatNaira(providerCostKobo)}</Text>
+            </View>
+            {marginKobo !== 0 && (
+              <View style={styles.summaryRow}>
+                <Text style={styles.summaryLabel}>{marginKobo > 0 ? "Margin" : "Discount"}</Text>
+                <Text style={styles.summaryValue}>
+                  {marginKobo > 0 ? "+" : "−"}
+                  {formatNaira(Math.abs(marginKobo))}
+                </Text>
+              </View>
+            )}
+            <View style={[styles.summaryRow, styles.summaryTotalRow]}>
+              <Text style={styles.summaryLabel}>Amount to pay</Text>
+              <Text style={styles.summaryTotal}>{formatNaira(payableKobo)}</Text>
+            </View>
+          </View>
+        )}
+
         {insufficientBalance && (
           <Text style={styles.lowBalance}>
             Low balance ({formatNaira(availableKobo ?? 0)}).{" "}
@@ -249,10 +279,34 @@ function AirtimeScreenInner() {
         }}
         submitting={purchase.isPending}
         error={pinError}
-        subtitle={`Pay ${formatNaira(amountKobo)} airtime for ${phoneNumber || "—"}`}
+        subtitle={`Pay ${formatNaira(payableKobo)} for ${formatNaira(amountKobo)} airtime to ${phoneNumber || "—"}`}
       />
     </Screen>
   );
+}
+
+/** Provider cost of a face-value airtime amount after the provider discount. */
+function airtimeProviderCost(faceValueKobo: number, discountPercent: number): number {
+  if (!Number.isFinite(faceValueKobo) || faceValueKobo <= 0) return 0;
+  if (!Number.isFinite(discountPercent) || discountPercent <= 0) return faceValueKobo;
+  return Math.max(1, Math.round(faceValueKobo * (1 - discountPercent / 100)));
+}
+
+/** Customer price on a cost amount, matching the API pricing rule. */
+function pricedTotal(amountKobo: number, rule: ServicePricingRule | null | undefined): number {
+  if (!Number.isFinite(amountKobo) || amountKobo <= 0) return 0;
+  if (!rule) return amountKobo;
+  const step = Number.isFinite(rule.roundUpKobo) && rule.roundUpKobo > 0 ? rule.roundUpKobo : 100;
+  const markup = Number.isFinite(rule.markupPercent) ? rule.markupPercent : 0;
+  const fee = Number.isFinite(rule.feeKobo) ? rule.feeKobo : 0;
+  const marked = amountKobo * (1 + markup / 100);
+  const priced =
+    markup > 0
+      ? Math.max(Math.ceil(marked / step) * step, amountKobo + 1)
+      : markup < 0
+        ? Math.max(1, Math.floor(marked / step) * step)
+        : amountKobo;
+  return Math.max(0, priced + fee);
 }
 
 const styles = StyleSheet.create({
@@ -351,6 +405,40 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
     fontSize: 13,
     fontWeight: "600",
+  },
+  summary: {
+    backgroundColor: theme.colors.card,
+    borderColor: theme.colors.border,
+    borderWidth: 1,
+    borderRadius: theme.radius.lg,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 6,
+  },
+  summaryRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  summaryLabel: {
+    color: theme.colors.textMuted,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  summaryValue: {
+    color: theme.colors.text,
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  summaryTotalRow: {
+    borderTopWidth: 1,
+    borderTopColor: theme.colors.border,
+    paddingTop: 6,
+  },
+  summaryTotal: {
+    color: theme.colors.primary,
+    fontSize: 15,
+    fontWeight: "800",
   },
   lowBalance: {
     color: theme.colors.danger,

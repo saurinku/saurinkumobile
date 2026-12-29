@@ -159,6 +159,34 @@ export function useServiceVisible(service: string): boolean {
   return visible[service] !== false;
 }
 
+export interface ServicePricingRule {
+  /** Percentage added on cost; negative is a discount (-2 = 2% off). */
+  markupPercent: number;
+  /** Flat fee in kobo; negative is a rebate. */
+  feeKobo: number;
+  /** Rounding step in kobo (100 = whole naira). */
+  roundUpKobo: number;
+}
+
+interface ServicePricingData {
+  rules?: Record<string, ServicePricingRule>;
+  /** Per-network airtime provider discount in percent. */
+  airtimeDiscounts?: Record<string, number>;
+}
+
+/** Effective pricing rules and airtime provider discounts. */
+export function useServicePricing() {
+  return useQuery({
+    queryKey: ["pricing", "rules"],
+    queryFn: async () => {
+      const data = await api.get<{ data: ServicePricingData }>("/pricing/fees");
+      return data.data ?? {};
+    },
+    staleTime: 0,
+    enabled: enabledWhenAuthenticated(),
+  });
+}
+
 // ————— Shared service-option lists (networks / providers / discos) —————
 
 export interface ServiceOption {
