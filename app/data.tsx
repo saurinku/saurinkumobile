@@ -20,7 +20,7 @@ import { PinRequiredNotice } from "@/components/pin-required-notice";
 import { PurchaseSuccess } from "@/components/purchase-success";
 import { BeneficiaryPicker } from "@/components/beneficiary-picker";
 import { api, getApiError } from "@/lib/api";
-import { useServiceVisible } from "@/lib/queries";
+import { useServiceVisible, useWallet } from "@/lib/queries";
 import { ServiceUnavailable } from "@/components/service-unavailable";
 import { isSessionActive } from "@/lib/session-event";
 import { generateIdempotencyKey, formatNaira, normalizePhoneNumber } from "@/lib/utils";
@@ -69,6 +69,8 @@ function DataScreenInner() {
   const [pinError, setPinError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
 
+  const wallet = useWallet();
+
   const networks = useQuery({
     queryKey: ["data", "networks"],
     queryFn: async () => {
@@ -94,6 +96,14 @@ function DataScreenInner() {
   });
 
   const selectedPlan = filteredPlans?.find((p) => p.id === planId) || plans.data?.find((p) => p.id === planId);
+
+  const planPriceKobo = Number(selectedPlan?.price ?? 0);
+  const availableKobo = wallet.data !== undefined ? Number(wallet.data.available ?? 0) : null;
+  const insufficientBalance =
+    Number.isFinite(planPriceKobo) &&
+    planPriceKobo > 0 &&
+    availableKobo !== null &&
+    availableKobo < planPriceKobo;
 
   const purchase = useMutation({
     mutationFn: async (pin: string) => {
@@ -148,7 +158,8 @@ function DataScreenInner() {
   const canSubmit =
     !!networkCode &&
     !!planId &&
-    /^\+?[1-9]\d{6,14}$/.test(normalizePhoneNumber(phoneNumber));
+    /^\+?[1-9]\d{6,14}$/.test(normalizePhoneNumber(phoneNumber)) &&
+    !insufficientBalance;
 
   return (
     <Screen style={styles.screen}>
@@ -257,6 +268,15 @@ function DataScreenInner() {
             </Pressable>
           ))}
         </View>
+
+        {insufficientBalance && (
+          <Text style={styles.lowBalance}>
+            Low balance ({formatNaira(availableKobo ?? 0)}).{" "}
+            <Text style={styles.addMoney} onPress={() => router.push("/fund-wallet")}>
+              Add money
+            </Text>
+          </Text>
+        )}
 
         <Button
           title="Continue"
@@ -430,5 +450,13 @@ const styles = StyleSheet.create({
   },
   validityTextActive: {
     color: "#05080d",
+  },
+  lowBalance: {
+    color: theme.colors.danger,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  addMoney: {
+    textDecorationLine: "underline",
   },
 });

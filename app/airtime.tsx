@@ -20,7 +20,7 @@ import { PinRequiredNotice } from "@/components/pin-required-notice";
 import { PurchaseSuccess } from "@/components/purchase-success";
 import { BeneficiaryPicker } from "@/components/beneficiary-picker";
 import { api, getApiError } from "@/lib/api";
-import { useServiceVisible } from "@/lib/queries";
+import { useServiceVisible, useWallet } from "@/lib/queries";
 import { ServiceUnavailable } from "@/components/service-unavailable";
 import { isSessionActive } from "@/lib/session-event";
 import { generateIdempotencyKey, formatNaira, normalizePhoneNumber } from "@/lib/utils";
@@ -50,6 +50,8 @@ function AirtimeScreenInner() {
   const [pinModal, setPinModal] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
+
+  const wallet = useWallet();
 
   const networks = useQuery({
     queryKey: ["airtime", "networks"],
@@ -119,10 +121,17 @@ function AirtimeScreenInner() {
   }
 
   const amountKobo = Math.round(parseFloat(amountNaira || "0") * 100);
+  const availableKobo = wallet.data !== undefined ? Number(wallet.data.available ?? 0) : null;
+  const insufficientBalance =
+    Number.isFinite(amountKobo) &&
+    amountKobo > 0 &&
+    availableKobo !== null &&
+    availableKobo < amountKobo;
   const canSubmit =
     !!networkCode &&
     /^\+?[1-9]\d{6,14}$/.test(normalizePhoneNumber(phoneNumber)) &&
-    amountKobo > 0;
+    amountKobo > 0 &&
+    !insufficientBalance;
 
   return (
     <Screen style={styles.screen}>
@@ -214,6 +223,15 @@ function AirtimeScreenInner() {
             </Pressable>
           ))}
         </View>
+
+        {insufficientBalance && (
+          <Text style={styles.lowBalance}>
+            Low balance ({formatNaira(availableKobo ?? 0)}).{" "}
+            <Text style={styles.addMoney} onPress={() => router.push("/fund-wallet")}>
+              Add money
+            </Text>
+          </Text>
+        )}
 
         <Button
           title="Continue"
@@ -340,5 +358,13 @@ const styles = StyleSheet.create({
     color: theme.colors.textMuted,
     fontSize: 13,
     fontWeight: "600",
+  },
+  lowBalance: {
+    color: theme.colors.danger,
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  addMoney: {
+    textDecorationLine: "underline",
   },
 });
