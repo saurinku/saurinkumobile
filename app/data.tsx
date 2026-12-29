@@ -121,6 +121,14 @@ function DataScreenInner() {
     setPlanType('');
   }, [phoneNumber, networks.data, networkCode]);
 
+  // Reset plan filters whenever the network changes, so a stale validity or
+  // plan type filter from the previous network cannot hide all plans.
+  useEffect(() => {
+    setPlanId(null);
+    setValidity(null);
+    setPlanType('');
+  }, [networkCode]);
+
   const filteredPlans = allPlans.filter((p) => {
     if (planType && (p.planType ?? '') !== planType) return false;
     if (validity === null) return true;
